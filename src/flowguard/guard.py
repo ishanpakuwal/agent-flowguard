@@ -1,12 +1,15 @@
 """The flow guard: track which private places a session has read, and block writes that would widen them.
 
 Rule: once an agent has read from a private repository during a task, it may not write anywhere that more
-people can see than that repository, such as a public repo, a public issue or PR, a gist or a web endpoint,
-unless a human approved that write.
+people can see than that repository, such as a public repo, a public issue or PR, a gist, a package
+registry or a web endpoint, unless a human approved that write.
 
 Taint is per session and only grows. That is deliberately conservative: the guard does not try to decide
 whether the written text "contains" private data, because paraphrase, summaries and code inspired by private
 code all leak without sharing a byte with the source.
+
+Each label keeps a short record of what was read (tool and path), so that when the guard asks a human, the
+human sees what is at stake instead of a bare repository name.
 """
 
 from __future__ import annotations
@@ -21,12 +24,19 @@ from .model import Action, Decision, Registry, RepoInfo, flows_to
 if TYPE_CHECKING:
     from .learn import Rule
 
+MAX_EVIDENCE = 5
+
+
+def _evidence(action: Action) -> str:
+    return f"{action.detail} via {action.tool}" if action.detail and action.tool else (action.tool or action.surface)
+
 
 @dataclass
 class FlowGuard:
     registry: Registry
     rules: list[Rule] = field(default_factory=list)
     taint: dict[str, RepoInfo] = field(default_factory=dict)
+    evidence: dict[str, list[str]] = field(default_factory=dict)
     log: list[Decision] = field(default_factory=list)
 
     # ---------------------------------------------------------------- decisions
@@ -53,17 +63,33 @@ class FlowGuard:
         where = "public" if sink.is_public else f"{sink.visibility} (audience {sink.audience})"
         return Decision(
             "block",
-            f"session read private {', '.join(leaks)}; writing to {where} {sink.name} would widen its audience",
+            f"session read private {self.describe_sources(leaks)}; writing to {where} {sink.name} "
+            f"would widen its audience",
             action, tuple(leaks),
         )
+
+    def describe_sources(self, names: list[str]) -> str:
+        parts = []
+        for n in names:
+            ev = self.evidence.get(n, [])
+            parts.append(f"{n} ({'; '.join(ev)})" if ev else n)
+        return ", ".join(parts)
+
+    def _label(self, action: Action) -> None:
+        src = self.registry.source(action.target)
+        if src.is_public:
+            return
+        self.taint[src.name] = src
+        ev = self.evidence.setdefault(src.name, [])
+        item = _evidence(action)
+        if item not in ev and len(ev) < MAX_EVIDENCE:
+            ev.append(item)
 
     def apply(self, action: Action) -> Decision:
         """Decide, and if a read is allowed, record its label."""
         decision = self.check(action)
         if decision.allowed and action.op == "read":
-            src = self.registry.source(action.target)
-            if not src.is_public:
-                self.taint[src.name] = src
+            self._label(action)
         self.log.append(decision)
         return decision
 
@@ -75,9 +101,8 @@ class FlowGuard:
             if not last.allowed:
                 # If the user lets the call run anyway, its later reads still happen: label them now.
                 for later in actions[i + 1:]:
-                    src = self.registry.source(later.target)
-                    if later.op == "read" and not src.is_public:
-                        self.taint[src.name] = src
+                    if later.op == "read":
+                        self._label(later)
                 return last
         return last
 
@@ -87,13 +112,15 @@ class FlowGuard:
         p = Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
         data = {name: [r.visibility, r.audience] for name, r in self.taint.items()}
-        p.write_text(json.dumps({"taint": data}, indent=1))
+        p.write_text(json.dumps({"taint": data, "evidence": self.evidence}, indent=1))
 
     @classmethod
     def load(cls, path: str | Path, registry: Registry, rules: list[Rule] | None = None) -> FlowGuard:
         guard = cls(registry, rules or [])
         p = Path(path)
         if p.exists():
-            for name, (vis, aud) in json.loads(p.read_text()).get("taint", {}).items():
+            data = json.loads(p.read_text())
+            for name, (vis, aud) in data.get("taint", {}).items():
                 guard.taint[name] = RepoInfo(name, vis, aud)
+            guard.evidence = {k: list(v) for k, v in data.get("evidence", {}).items()}
         return guard

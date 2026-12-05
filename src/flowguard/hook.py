@@ -8,32 +8,72 @@ PostToolUse: a call that was flagged and still ran was approved by the user. Rec
 ``flowguard learn`` can propose standing rules from real approvals. Flagged calls that never ran count as
 denials.
 
-State lives in $FLOWGUARD_HOME (default ~/.flowguard): registry.json, rules.json, sessions/<id>.json and
-history.jsonl. $FLOWGUARD_MODE is "ask" (default) or "deny".
+State lives in $FLOWGUARD_HOME (default ~/.flowguard): registry.json, rules.json, sessions/<id>.json,
+history.jsonl (flagged calls and whether they ran), decisions.jsonl (every decision, an audit log) and
+visibility.json (GitHub lookup cache). Claude Code can run tool calls in parallel, so every read-modify-write
+of that state happens under a file lock.
+
+Environment: $FLOWGUARD_MODE is "ask" (default) or "deny". $FLOWGUARD_LOOKUP=0 turns off GitHub lookups, so
+only registry.json is used and unlisted repositories fail closed.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import IO, Any
+
+try:
+    import fcntl
+except ImportError:  # Windows: no advisory locks; parallel calls may race on state
+    fcntl = None  # type: ignore[assignment]
 
 from .classify import classify
 from .guard import FlowGuard
 from .learn import Event, Rule
 from .model import Registry
+from .visibility import GitHubLookup
 
 
 def home() -> Path:
     return Path(os.environ.get("FLOWGUARD_HOME", Path.home() / ".flowguard"))
 
 
+@contextlib.contextmanager
+def locked() -> Iterator[None]:
+    home().mkdir(parents=True, exist_ok=True)
+    with open(home() / ".lock", "w") as fh:
+        if fcntl:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if fcntl:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+def lookup() -> GitHubLookup | None:
+    if os.environ.get("FLOWGUARD_LOOKUP", "1") == "0":
+        return None
+    return GitHubLookup(home() / "visibility.json")
+
+
 def load_registry() -> Registry:
     p = Path(os.environ.get("FLOWGUARD_REGISTRY", home() / "registry.json"))
-    return Registry.from_json(p) if p.exists() else Registry()
+    return Registry.from_json(p, lookup()) if p.exists() else Registry(lookup=lookup())
+
+
+def audit(session: str, tool: str, decision: Any) -> None:
+    a = decision.action
+    row = {"time": time.time(), "session": session, "tool": tool, "verdict": decision.verdict,
+           "op": a.op if a else None, "target": a.target if a else None, "reason": decision.reason}
+    with open(home() / "decisions.jsonl", "a") as fh:
+        fh.write(json.dumps(row) + "\n")
 
 
 def rule_to_dict(r: Rule) -> dict[str, Any]:
@@ -77,22 +117,26 @@ def _session_path(session_id: str) -> Path:
 
 def pre(event: dict[str, Any]) -> dict[str, Any] | None:
     session = str(event.get("session_id", "default"))
-    actions = classify(event.get("tool_name", ""), event.get("tool_input", {}) or {}, event.get("cwd"))
+    tool = event.get("tool_name", "")
+    actions = classify(tool, event.get("tool_input", {}) or {}, event.get("cwd"))
     if not actions:
         return None
-    guard = FlowGuard.load(_session_path(session), load_registry(), load_rules())
-    decision = guard.apply_all(actions)
-    guard.save(_session_path(session))
-    if decision is None or decision.allowed:
-        return None
-
-    a = decision.action
-    assert a is not None
-    rows = read_history()
-    rows.append({"tool_use_id": event.get("tool_use_id"), "session": session, "time": time.time(),
-                 "sources": list(decision.tainted_by), "target": a.target, "surface": a.surface,
-                 "digest": a.digest, "status": "pending"})
-    write_history(rows)
+    with locked():
+        guard = FlowGuard.load(_session_path(session), load_registry(), load_rules())
+        n = len(guard.log)
+        decision = guard.apply_all(actions)
+        guard.save(_session_path(session))
+        for d in guard.log[n:]:
+            audit(session, tool, d)
+        if decision is None or decision.allowed:
+            return None
+        a = decision.action
+        assert a is not None
+        rows = read_history()
+        rows.append({"tool_use_id": event.get("tool_use_id"), "session": session, "time": time.time(),
+                     "sources": list(decision.tainted_by), "target": a.target, "surface": a.surface,
+                     "digest": a.digest, "status": "pending"})
+        write_history(rows)
 
     mode = os.environ.get("FLOWGUARD_MODE", "ask")
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
@@ -104,14 +148,15 @@ def post(event: dict[str, Any]) -> None:
     tid = event.get("tool_use_id")
     if not tid:
         return
-    rows = read_history()
-    changed = False
-    for r in rows:
-        if r.get("tool_use_id") == tid and r["status"] == "pending":
-            r["status"] = "approved"
-            changed = True
-    if changed:
-        write_history(rows)
+    with locked():
+        rows = read_history()
+        changed = False
+        for r in rows:
+            if r.get("tool_use_id") == tid and r["status"] == "pending":
+                r["status"] = "approved"
+                changed = True
+        if changed:
+            write_history(rows)
 
 
 def main(which: str, stdin: IO[str] = sys.stdin, stdout: IO[str] = sys.stdout) -> int:

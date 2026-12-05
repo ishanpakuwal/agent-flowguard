@@ -214,7 +214,7 @@ def _gh(args: list[str], cwd: str | None, resolve: Resolver) -> list[Action]:
     return []
 
 
-def _git(args: list[str], cwd: str | None, resolve: Resolver) -> list[Action]:
+def _git(args: list[str], cwd: str | None, resolve: Resolver, remotes: dict[str, str]) -> list[Action]:
     # git -C dir <cmd>
     while args and args[0] in ("-C", "-c"):
         if args[0] == "-C" and len(args) > 1:
@@ -223,15 +223,66 @@ def _git(args: list[str], cwd: str | None, resolve: Resolver) -> list[Action]:
     if not args:
         return []
     cmd, rest = args[0], args[1:]
-    pos = _positionals(rest, {"-b", "--branch", "--depth", "-o", "--origin", "--push-option", "-u"})
+    pos = _positionals(rest, {"-b", "--branch", "--depth", "-o", "--origin", "--push-option", "-u", "--repo"})
+    if cmd == "remote" and len(pos) >= 3 and pos[0] in ("add", "set-url"):
+        # Remember remotes defined earlier in the same command: `git remote add pub URL && git push pub`.
+        remotes[pos[1]] = pos[2]
+        return []
     if cmd == "clone" and pos:
         return [Action("read", repo_from_url(pos[0]) or pos[0], "repo", "git clone")]
     if cmd in ("push", "fetch", "pull", "ls-remote"):
-        remote = pos[0] if pos else "origin"
-        target = repo_from_url(remote) or resolve(cwd, remote) or UNKNOWN_REMOTE
+        remote = _flag(rest, "--repo") or (pos[0] if pos else "origin")
+        url = remotes.get(remote, remote)
+        target = repo_from_url(url) or resolve(cwd, remote) or UNKNOWN_REMOTE
         op = "write" if cmd == "push" else "read"
         return [Action(op, target, "code", f"git {cmd}", " ".join(pos[1:]))]
     return []
+
+
+_PUBLISH = {  # program -> (subcommand that publishes, registry name)
+    "npm": ("publish", "registry:npm"), "yarn": ("publish", "registry:npm"), "pnpm": ("publish", "registry:npm"),
+    "twine": ("upload", "registry:pypi"), "poetry": ("publish", "registry:pypi"), "uv": ("publish", "registry:pypi"),
+    "hatch": ("publish", "registry:pypi"), "flit": ("publish", "registry:pypi"),
+    "cargo": ("publish", "registry:crates.io"), "gem": ("push", "registry:rubygems"),
+}
+
+
+def _publish(prog: str, args: list[str]) -> list[Action]:
+    if prog in ("docker", "podman") and args[:1] == ["push"]:
+        pos = _positionals(args[1:], set())
+        image = pos[0].rsplit(":", 1)[0] if pos and "/" in pos[0] else (pos[0] if pos else "unknown")
+        host = image.split("/")[0] if "." in image.split("/")[0] else "docker.io"
+        path = image if host != "docker.io" or image.startswith("docker.io/") else f"docker.io/{image}"
+        return [Action("write", f"registry:{path}", "package", f"{prog} push", "", digest(args))]
+    sub, registry = _PUBLISH.get(prog, (None, None))
+    if sub and args[:1] == [sub]:
+        return [Action("write", registry, "package", f"{prog} {sub}", "", digest(args))]
+    return []
+
+
+_REMOTE_PATH = re.compile(r"^(?:[\w.-]+@)?([\w.-]+):(?!//)")
+
+
+def _remote_copy(prog: str, args: list[str]) -> list[Action]:
+    """scp/rsync: a "host:path" destination is a write to that host; a "host:path" source is a read."""
+    value_flags = {"ssh": {"-p", "-i", "-l", "-o", "-F", "-J", "-E", "-L", "-R", "-D", "-W"},
+                   "scp": {"-P", "-i", "-l", "-o", "-F", "-J", "-c", "-S"},
+                   "rsync": {"-e", "--rsh", "--port", "--exclude", "--include", "--filter"}}[prog]
+    pos = _positionals(args, value_flags)
+    if prog == "ssh":
+        host = _REMOTE_PATH.match(pos[0] + ":") if pos else None
+        return [Action("write", f"host:{host.group(1)}", "web", "ssh", "", digest(args))] if host else []
+    if len(pos) < 2:
+        return []
+    actions = []
+    for src in pos[:-1]:
+        m = _REMOTE_PATH.match(src)
+        if m:
+            actions.append(Action("read", f"host:{m.group(1)}", "web", prog, src))
+    m = _REMOTE_PATH.match(pos[-1])
+    if m:
+        actions.append(Action("write", f"host:{m.group(1)}", "web", prog, pos[-1], digest(args)))
+    return actions
 
 
 def _web(prog: str, args: list[str]) -> list[Action]:
@@ -250,16 +301,23 @@ def _web(prog: str, args: list[str]) -> list[Action]:
 
 def classify_bash(command: str, cwd: str | None = None, resolve: Resolver = git_resolver) -> list[Action]:
     actions: list[Action] = []
+    remotes: dict[str, str] = {}
     for seg in _segments(command):
         prog, args = os.path.basename(seg[0]), seg[1:]
+        if prog in ("python", "python3") and args[:2] == ["-m", "twine"]:
+            prog, args = "twine", args[2:]
         if prog == "cd" and args:
             cwd = args[0] if os.path.isabs(args[0]) else os.path.join(cwd or "", args[0])
         elif prog == "gh":
             actions += _gh(args, cwd, resolve)
         elif prog == "git":
-            actions += _git(args, cwd, resolve)
+            actions += _git(args, cwd, resolve, remotes)
         elif prog in ("curl", "wget"):
             actions += _web(prog, args)
+        elif prog in ("scp", "rsync", "ssh"):
+            actions += _remote_copy(prog, args)
+        else:
+            actions += _publish(prog, args)
     return actions
 
 
