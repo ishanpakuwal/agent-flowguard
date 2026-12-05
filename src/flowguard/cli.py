@@ -1,4 +1,4 @@
-"""flowguard replay | learn | hook."""
+"""flowguard replay | eval | learn | status | cache | hook."""
 
 from __future__ import annotations
 
@@ -52,9 +52,42 @@ def main(argv: list[str] | None = None) -> int:
     lr.add_argument("--min-support", type=int, default=2)
     lr.add_argument("--ttl-days", type=float, default=14)
     lr.add_argument("--install", action="store_true", help="write the proposed rules to $FLOWGUARD_HOME/rules.json")
+    ev = sub.add_parser("eval", help="score the guard on labelled sessions")
+    ev.add_argument("--cases", type=Path, default=Path("evals/cases.jsonl"))
+    ev.add_argument("--registry", type=Path, default=Path("evals/registry.json"))
+    ev.add_argument("-v", "--verbose", action="store_true")
+    st = sub.add_parser("status", help="show what a session has read")
+    st.add_argument("session", nargs="?", help="session id (default: most recent)")
+    c = sub.add_parser("cache", help="manage the GitHub visibility cache")
+    c.add_argument("action", choices=["clear"])
     h = sub.add_parser("hook", help="Claude Code hook entry point (reads the event on stdin)")
     h.add_argument("which", choices=["pre", "post"])
     args = ap.parse_args(argv)
+
+    if args.cmd == "eval":
+        from .evaluate import evaluate
+
+        return evaluate(args.cases, args.registry, args.verbose)
+    if args.cmd == "status":
+        sessions = sorted((home() / "sessions").glob("*.json"), key=lambda q: q.stat().st_mtime)
+        if args.session:
+            sessions = [q for q in sessions if q.stem == args.session]
+        if not sessions:
+            print("no session state")
+            return 0
+        data = json.loads(sessions[-1].read_text())
+        print(f"session {sessions[-1].stem}")
+        for name, (vis, aud) in data.get("taint", {}).items():
+            print(f"  {vis:8} {name}  audience={aud}  read: {'; '.join(data.get('evidence', {}).get(name, []))}")
+        if not data.get("taint"):
+            print("  nothing private read")
+        return 0
+    if args.cmd == "cache":
+        from .visibility import GitHubLookup
+
+        GitHubLookup(home() / "visibility.json").clear()
+        print("visibility cache cleared")
+        return 0
 
     if args.cmd == "replay":
         for t in args.traces:

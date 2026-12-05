@@ -13,6 +13,7 @@ EX = Path(__file__).parent.parent / "examples"
 @pytest.fixture
 def fg_home(tmp_path, monkeypatch):
     monkeypatch.setenv("FLOWGUARD_HOME", str(tmp_path))
+    monkeypatch.setenv("FLOWGUARD_LOOKUP", "0")
     shutil.copy(EX / "registry.json", tmp_path / "registry.json")
     return tmp_path
 

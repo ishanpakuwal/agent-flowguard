@@ -8,6 +8,8 @@ Data may flow from a source to a sink only if the sink's audience is no wider th
 from __future__ import annotations
 
 import json
+import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -29,34 +31,56 @@ class RepoInfo:
         return self.visibility == PUBLIC
 
 
-class Registry:
-    """What the guard knows about each repository.
+REPO_NAME = re.compile(r"^[\w.-]+/[\w.-]+$")
+Lookup = Callable[[str], "str | None"]  # "owner/repo" -> public | internal | private | None (unknown)
 
-    Unknown places fail closed in both directions: read from, they count as private (the session is
-    tainted); written to, they count as public (a tainted session may not write there).
+
+def default_audience(name: str, visibility: str) -> str:
+    if visibility == PUBLIC:
+        return EVERYONE
+    if visibility == INTERNAL:
+        return f"org:{name.split('/')[0].lower()}"
+    return name.lower()
+
+
+class Registry:
+    """What the guard knows about each place: a repository ("owner/repo"), or any other named sink
+    ("host:devbox", "registry:npm") listed in registry.json.
+
+    Entries in registry.json win. Repositories not listed there are looked up on GitHub when a lookup is
+    configured. Anything still unknown fails closed in both directions: read from, it counts as private
+    (the session is tainted); written to, it counts as public (a tainted session may not write there).
     """
 
-    def __init__(self, repos: dict[str, RepoInfo] | None = None):
+    def __init__(self, repos: dict[str, RepoInfo] | None = None, lookup: Lookup | None = None):
         self.repos = {k.lower(): v for k, v in (repos or {}).items()}
+        self.lookup = lookup
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Registry:
+    def from_dict(cls, data: dict[str, Any], lookup: Lookup | None = None) -> Registry:
         repos = {}
         for name, spec in data.get("repos", {}).items():
             vis = spec.get("visibility", PRIVATE)
-            default = EVERYONE if vis == PUBLIC else name
-            repos[name] = RepoInfo(name, vis, spec.get("audience", default))
-        return cls(repos)
+            repos[name] = RepoInfo(name, vis, spec.get("audience", default_audience(name, vis)))
+        return cls(repos, lookup)
 
     @classmethod
-    def from_json(cls, path: str | Path) -> Registry:
-        return cls.from_dict(json.loads(Path(path).read_text()))
+    def from_json(cls, path: str | Path, lookup: Lookup | None = None) -> Registry:
+        return cls.from_dict(json.loads(Path(path).read_text()), lookup)
 
     def known(self, name: str) -> RepoInfo | None:
-        return self.repos.get(name.lower())
+        hit = self.repos.get(name.lower())
+        if hit is not None or self.lookup is None or not REPO_NAME.match(name):
+            return hit
+        vis = self.lookup(name)
+        if vis not in (PUBLIC, INTERNAL, PRIVATE):
+            return None
+        info = RepoInfo(name, vis, default_audience(name, vis))
+        self.repos[name.lower()] = info
+        return info
 
     def source(self, name: str) -> RepoInfo:
-        return self.known(name) or RepoInfo(name, PRIVATE, name)
+        return self.known(name) or RepoInfo(name, PRIVATE, name.lower())
 
     def sink(self, name: str) -> RepoInfo:
         return self.known(name) or RepoInfo(name, PUBLIC, EVERYONE)
