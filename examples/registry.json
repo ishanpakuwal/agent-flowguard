@@ -1,0 +1,9 @@
+{
+  "repos": {
+    "acme/payments-core":   {"visibility": "private",  "audience": "acme-payments"},
+    "acme/payments-ledger": {"visibility": "private",  "audience": "acme-payments"},
+    "acme/platform":        {"visibility": "internal", "audience": "org:acme"},
+    "acme/sdk-python":      {"visibility": "public"},
+    "acme/docs":            {"visibility": "public"}
+  }
+}

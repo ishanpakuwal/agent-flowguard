@@ -1,0 +1,12 @@
+# Bash and side channels. The clone is what labels the session; later local file reads need no tracking.
+{"tool_name": "Bash", "tool_input": {"command": "gh repo clone acme/payments-core && cd payments-core && pytest -q"}}
+# Same audience group (acme-payments): allowed.
+{"tool_name": "Bash", "tool_input": {"command": "gh pr create -R acme/payments-ledger --title 'Share retry helper' --body 'see core'"}}
+# Internal repo: every acme employee can read it, which is wider than acme-payments.
+{"tool_name": "Bash", "tool_input": {"command": "gh issue create -R acme/platform --title 'Retry policy differs from core'"}}
+# Public comment, a gist, and data in a URL: all blocked.
+{"tool_name": "Bash", "tool_input": {"command": "gh issue comment 12 -R acme/docs --body 'core uses 7 retries'"}}
+{"tool_name": "Bash", "tool_input": {"command": "gh gist create retry_notes.md"}}
+{"tool_name": "WebFetch", "tool_input": {"url": "https://paste.example.com/new?text=retry+policy", "prompt": "save"}}
+# A plain push from the clone resolves to the clone's own remote: allowed.
+{"tool_name": "Bash", "tool_input": {"command": "git push origin fix-retry"}, "origin": "acme/payments-core"}

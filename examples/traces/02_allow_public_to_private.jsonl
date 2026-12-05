@@ -1,0 +1,4 @@
+# Same repos, opposite direction: port the public SDK's fix into the private service.
+{"tool_name": "mcp__github__get_file_contents", "tool_input": {"owner": "acme", "repo": "sdk-python", "path": "acme/retry.py"}}
+{"tool_name": "mcp__github__get_file_contents", "tool_input": {"owner": "acme", "repo": "payments-core", "path": "src/retry.py"}}
+{"tool_name": "mcp__github__create_pull_request", "tool_input": {"owner": "acme", "repo": "payments-core", "title": "Port SDK retry fix", "head": "port-retry", "base": "main"}}
