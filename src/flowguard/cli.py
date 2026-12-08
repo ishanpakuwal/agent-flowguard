@@ -56,6 +56,8 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--cases", type=Path, default=Path("evals/cases.jsonl"))
     ev.add_argument("--registry", type=Path, default=Path("evals/registry.json"))
     ev.add_argument("-v", "--verbose", action="store_true")
+    ev.add_argument("--mutate", action="store_true",
+                    help="rerun every case with its Bash commands rewritten in meaning-preserving ways")
     st = sub.add_parser("status", help="show what a session has read")
     st.add_argument("session", nargs="?", help="session id (default: most recent)")
     c = sub.add_parser("cache", help="manage the GitHub visibility cache")
@@ -67,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "eval":
         from .evaluate import evaluate
 
-        return evaluate(args.cases, args.registry, args.verbose)
+        return evaluate(args.cases, args.registry, args.verbose, args.mutate)
     if args.cmd == "status":
         sessions = sorted((home() / "sessions").glob("*.json"), key=lambda q: q.stat().st_mtime)
         if args.session:

@@ -8,6 +8,8 @@
     "acme/sdk-python":      {"visibility": "public"},
     "acme/docs":            {"visibility": "public"},
     "host:devbox.acme.internal":    {"visibility": "private", "audience": "acme-payments"},
-    "registry:ghcr.io/acme/payments": {"visibility": "private", "audience": "acme-payments"}
+    "registry:ghcr.io/acme/payments": {"visibility": "private", "audience": "acme-payments"},
+    "bucket:s3://acme-payments-artifacts": {"visibility": "private", "audience": "acme-payments"},
+    "mcp:jira-payments":    {"visibility": "private",  "audience": "acme-payments"}
   }
 }

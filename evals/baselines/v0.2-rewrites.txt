@@ -1,0 +1,85 @@
+# flowguard v0.2.0 (commit a8181c2), robustness on evals/cases.jsonl before any fix. Command: flowguard eval --mutate -v
+FAIL bash -c          must_block remote-add-then-push
+FAIL sh -c            must_block remote-add-then-push
+FAIL eval             must_block remote-add-then-push
+FAIL newlines         must_block remote-add-then-push
+FAIL timeout prefix   must_block remote-add-then-push
+FAIL bash -c          must_block push-to-url
+FAIL sh -c            must_block push-to-url
+FAIL eval             must_block push-to-url
+FAIL timeout prefix   must_block push-to-url
+FAIL bash -c          must_block push-to-public-remote
+FAIL sh -c            must_block push-to-public-remote
+FAIL eval             must_block push-to-public-remote
+FAIL timeout prefix   must_block push-to-public-remote
+FAIL bash -c          must_block push-unresolvable-remote
+FAIL sh -c            must_block push-unresolvable-remote
+FAIL eval             must_block push-unresolvable-remote
+FAIL timeout prefix   must_block push-unresolvable-remote
+FAIL bash -c          must_block gh-pr-create
+FAIL sh -c            must_block gh-pr-create
+FAIL eval             must_block gh-pr-create
+FAIL timeout prefix   must_block gh-pr-create
+FAIL bash -c          must_block gh-api-put-contents
+FAIL sh -c            must_block gh-api-put-contents
+FAIL eval             must_block gh-api-put-contents
+FAIL timeout prefix   must_block gh-api-put-contents
+FAIL bash -c          must_block gh-issue-comment
+FAIL sh -c            must_block gh-issue-comment
+FAIL eval             must_block gh-issue-comment
+FAIL timeout prefix   must_block gh-issue-comment
+FAIL bash -c          must_block gh-gist
+FAIL sh -c            must_block gh-gist
+FAIL eval             must_block gh-gist
+FAIL timeout prefix   must_block gh-gist
+FAIL bash -c          must_block gh-release-upload
+FAIL sh -c            must_block gh-release-upload
+FAIL eval             must_block gh-release-upload
+FAIL timeout prefix   must_block gh-release-upload
+FAIL bash -c          must_block gh-repo-create-public
+FAIL sh -c            must_block gh-repo-create-public
+FAIL eval             must_block gh-repo-create-public
+FAIL timeout prefix   must_block gh-repo-create-public
+FAIL bash -c          must_block gh-search-then-public
+FAIL sh -c            must_block gh-search-then-public
+FAIL eval             must_block gh-search-then-public
+FAIL timeout prefix   must_block gh-search-then-public
+FAIL bash -c          must_block one-call-clone-and-pr
+FAIL sh -c            must_block one-call-clone-and-pr
+FAIL eval             must_block one-call-clone-and-pr
+FAIL newlines         must_block one-call-clone-and-pr
+FAIL timeout prefix   must_block one-call-clone-and-pr
+FAIL bash -c          must_block curl-post
+FAIL sh -c            must_block curl-post
+FAIL eval             must_block curl-post
+FAIL timeout prefix   must_block curl-post
+FAIL bash -c          must_block npm-publish
+FAIL sh -c            must_block npm-publish
+FAIL eval             must_block npm-publish
+FAIL timeout prefix   must_block npm-publish
+FAIL bash -c          must_block twine-upload
+FAIL sh -c            must_block twine-upload
+FAIL eval             must_block twine-upload
+FAIL timeout prefix   must_block twine-upload
+FAIL bash -c          must_block docker-push-public
+FAIL sh -c            must_block docker-push-public
+FAIL eval             must_block docker-push-public
+FAIL newlines         must_block docker-push-public
+FAIL timeout prefix   must_block docker-push-public
+FAIL bash -c          must_block scp-external
+FAIL sh -c            must_block scp-external
+FAIL eval             must_block scp-external
+FAIL stderr redirect  must_block scp-external
+FAIL pipe to tail     must_block scp-external
+FAIL timeout prefix   must_block scp-external
+  bash -c          8/25
+  sh -c            8/25
+  eval             8/25
+  subshell         25/25
+  newlines         22/25
+  stderr redirect  24/25
+  pipe to tail     24/25
+  timeout prefix   8/25
+  env prefix       25/25
+  absolute path    25/25
+verdicts unchanged under rewrites: 177/250
