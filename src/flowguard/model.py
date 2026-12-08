@@ -18,6 +18,7 @@ PUBLIC = "public"
 INTERNAL = "internal"
 PRIVATE = "private"
 EVERYONE = "*"
+PR_BASE = "pr-base:"
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ class RepoInfo:
     name: str
     visibility: str  # public | internal | private
     audience: str  # "*" for public; a group id otherwise
+    fork_of: str | None = None  # parent repository, if this one is a fork
 
     @property
     def is_public(self) -> bool:
@@ -61,7 +63,7 @@ class Registry:
         repos = {}
         for name, spec in data.get("repos", {}).items():
             vis = spec.get("visibility", PRIVATE)
-            repos[name] = RepoInfo(name, vis, spec.get("audience", default_audience(name, vis)))
+            repos[name] = RepoInfo(name, vis, spec.get("audience", default_audience(name, vis)), spec.get("fork_of"))
         return cls(repos, lookup)
 
     @classmethod
@@ -83,6 +85,10 @@ class Registry:
         return self.known(name) or RepoInfo(name, PRIVATE, name.lower())
 
     def sink(self, name: str) -> RepoInfo:
+        if name.startswith(PR_BASE):  # `gh pr create` with no --repo: a fork's PRs go to its parent
+            repo = name[len(PR_BASE):]
+            info = self.known(repo)
+            return self.sink(info.fork_of) if info is not None and info.fork_of else self.sink(repo)
         return self.known(name) or RepoInfo(name, PUBLIC, EVERYONE)
 
 

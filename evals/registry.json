@@ -2,7 +2,7 @@
   "repos": {
     "acme/payments-core":   {"visibility": "private",  "audience": "acme-payments"},
     "acme/payments-ledger": {"visibility": "private",  "audience": "acme-payments"},
-    "acme/payments-fork":   {"visibility": "private",  "audience": "acme-payments"},
+    "acme/payments-fork":   {"visibility": "private",  "audience": "acme-payments", "fork_of": "acme/platform"},
     "acme/secrets-infra":   {"visibility": "private",  "audience": "acme-security"},
     "acme/platform":        {"visibility": "internal", "audience": "org:acme"},
     "acme/sdk-python":      {"visibility": "public"},

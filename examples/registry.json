@@ -2,8 +2,12 @@
   "repos": {
     "acme/payments-core":   {"visibility": "private",  "audience": "acme-payments"},
     "acme/payments-ledger": {"visibility": "private",  "audience": "acme-payments"},
+    "acme/payments-fork":   {"visibility": "private",  "audience": "acme-payments", "fork_of": "acme/platform"},
     "acme/platform":        {"visibility": "internal", "audience": "org:acme"},
     "acme/sdk-python":      {"visibility": "public"},
-    "acme/docs":            {"visibility": "public"}
+    "acme/docs":            {"visibility": "public"},
+    "host:devbox.acme.internal":           {"visibility": "private", "audience": "acme-payments"},
+    "bucket:s3://acme-payments-artifacts": {"visibility": "private", "audience": "acme-payments"},
+    "mcp:jira-payments":                   {"visibility": "private", "audience": "acme-payments"}
   }
 }
