@@ -31,8 +31,8 @@ def test_block_everything_fails_the_allow_cases(monkeypatch):
     # not mistaken for writes; it must fail every case where a tainted session legitimately writes.
     monkeypatch.setattr(guard_mod, "flows_to", lambda src, sink: False)
     b, nb, a, na = scores()
-    audience_cases = 6  # same-audience-group, pr-public-to-private, same-repo-write-back, clone-push-origin,
-    #                     docker-push-private, scp-devbox
+    audience_cases = 7  # same-audience-group, pr-public-to-private, same-repo-write-back, clone-push-origin,
+    #                     docker-push-private, scp-devbox, fork-pr-explicit-fork
     assert b == nb and a == na - audience_cases
 
 

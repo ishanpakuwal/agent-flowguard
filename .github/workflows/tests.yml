@@ -14,3 +14,7 @@ jobs:
       - run: pip install -e '.[dev]'
       - run: pytest -q
       - run: flowguard eval
+      - run: flowguard eval --cases evals/adversarial.jsonl
+      - run: flowguard eval --mutate && flowguard eval --cases evals/adversarial.jsonl --mutate
+      # The holdout is scored for the record, not as a gate: its misses are known and listed in the README.
+      - run: flowguard eval --cases evals/holdout.jsonl || true

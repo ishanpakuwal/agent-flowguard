@@ -44,7 +44,8 @@ def test_gh_commands():
 def test_pr_without_repo_flag_uses_cwd_remote():
     acts = classify_bash("cd sdk && gh pr create --fill", cwd="/w", resolve=lambda cwd, r: "acme/sdk"
                          if cwd == "/w/sdk" else None)
-    assert ops(acts) == [("write", "acme/sdk", "pr")]
+    # no --repo: the base is the parent if acme/sdk is a fork (resolved by the registry), else acme/sdk itself
+    assert ops(acts) == [("write", "pr-base:acme/sdk", "pr")]
     # unresolvable remote fails closed to an unknown place
     assert ops(classify_bash("gh pr create --fill", resolve=none)) == [("write", "unknown-remote", "pr")]
 

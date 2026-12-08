@@ -1,6 +1,6 @@
 [project]
 name = "agent-flowguard"
-version = "0.2.0"
+version = "0.3.0"
 description = "Stop coding agents from carrying private repository data into public places"
 readme = "README.md"
 requires-python = ">=3.10"
